@@ -272,11 +272,15 @@ fn upsert_resources(conn: &Connection, snapshots: &[ResourceSnapshot]) -> Result
         )
         .map_err(AppError::storage)?;
         if existing_hash.as_deref() != Some(new_hash.as_str()) {
-            tx.execute(
-                "DELETE FROM fts_documents WHERE resource_id = ?1",
-                params![id],
-            )
-            .map_err(AppError::storage)?;
+            // `resource_id` is UNINDEXED, so this DELETE scans the whole FTS
+            // table. A new resource has no FTS row, so skip the scan.
+            if existing_hash.is_some() {
+                tx.execute(
+                    "DELETE FROM fts_documents WHERE resource_id = ?1",
+                    params![id],
+                )
+                .map_err(AppError::storage)?;
+            }
             tx.execute(
                 "INSERT INTO fts_documents(resource_id, source_id, resource_type, title, body)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
